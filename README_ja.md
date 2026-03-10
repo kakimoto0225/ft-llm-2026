@@ -17,7 +17,7 @@
 
 本プロジェクトは、[FT-LLM 2026 の自由形タスク](https://llm-jp.github.io/tuning-competition/2026/feature.html)の一環として実施されました。SigLIP-v2 Vision Encoder、MLP Projector、LLM-JP-4-8B-Instruct 言語モデルを組み合わせ、複雑な金融文書の読解と推論が可能な日本語 Vision-Language Model を構築し、VLM事前学習・推論強化（SFT + DPO）・金融ドメイン特化の3フェーズにわたって段階的にファインチューニングを行います。
 
-**著者:** [栁澤篤](https://atsushiyanaigsawa768.github.io/mysite/ja/) ・ [柿本源心](https://github.com/kakimoto0225)
+**著者:** [柳澤篤](https://atsushiyanaigsawa768.github.io/mysite/ja/) ・ [柿本源心](https://github.com/kakimoto0225)
 
 | リソース | リンク |
 |----------|--------|
