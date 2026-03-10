@@ -1,0 +1,27 @@
+# Domain Fine-tuning (Phase 2) Dependencies
+#
+# Fine-tuning on ConvFinQA, FinQA, TAT-QA, and domain-specific QA.
+# Supports DDP distributed training and LoRA/4-bit quantization.
+#
+# Installation:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+#   pip install -r requirements.txt
+
+# PyTorch (install separately with CUDA version)
+torch>=2.0.0
+
+# HuggingFace ecosystem
+transformers>=4.40.0
+datasets>=2.19.0
+
+# Image processing (for VLM scripts with PDF rendering)
+Pillow>=10.0.0
+
+# PDF rendering (for train_domain_qa.py and train_stage2.py)
+PyMuPDF>=1.23.0
+
+# Visualization (training curves)
+matplotlib>=3.8.0
+
+# Progress bars
+tqdm>=4.66.0

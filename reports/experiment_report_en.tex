@@ -1,0 +1,1195 @@
+% =============================================================================
+% FT-LLM 2026 Experiment Report (English)
+% =============================================================================
+\documentclass[a4paper,11pt]{article}
+
+% --- Encoding ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+
+% --- Math and symbols ---
+\usepackage{amsmath,amssymb,amsfonts}
+
+% --- Graphics and TikZ ---
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{
+  arrows.meta,
+  positioning,
+  shapes.geometric,
+  shapes.multipart,
+  fit,
+  calc,
+  backgrounds,
+  decorations.pathreplacing,
+  chains,
+  matrix,
+}
+
+% --- Tables ---
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{makecell}
+
+% --- Colors ---
+\usepackage{xcolor}
+\definecolor{phase1color}{HTML}{4A90D9}
+\definecolor{phase2color}{HTML}{E67E22}
+\definecolor{phase3color}{HTML}{27AE60}
+\definecolor{evalcolor}{HTML}{8E44AD}
+\definecolor{datacolor}{HTML}{2C3E50}
+\definecolor{frozencolor}{HTML}{95A5A6}
+\definecolor{traincolor}{HTML}{E74C3C}
+\definecolor{sftcolor}{HTML}{3498DB}
+\definecolor{dpocolor}{HTML}{9B59B6}
+
+% --- Code listings ---
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!5},
+  keywordstyle=\color{blue},
+  stringstyle=\color{red!70!black},
+  commentstyle=\color{green!50!black},
+  columns=fullflexible,
+  keepspaces=true,
+  literate={<}{{\textless}}1 {>}{{\textgreater}}1,
+}
+
+% --- Hyperlinks ---
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!70!black,
+  citecolor=green!50!black,
+  urlcolor=blue!60!black,
+}
+
+% --- Layout ---
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{setspace}
+\onehalfspacing
+
+% --- Section formatting ---
+\usepackage{titlesec}
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries}{\thesubsubsection}{1em}{}
+
+% --- Header/Footer ---
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small FT-LLM 2026 Experiment Report}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% =============================================================================
+\begin{document}
+
+% ---- Title Page ----
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+
+{\Huge\bfseries FT-LLM 2026}\\[0.8cm]
+{\LARGE\bfseries Fine-Tuning Technology and Evaluation\\[0.3cm] of Large Language Models}\\[1.5cm]
+
+{\Large Experiment Report}\\[2cm]
+
+\begin{tikzpicture}
+  \node[draw=phase1color, fill=phase1color!10, rounded corners=8pt,
+        minimum width=12cm, minimum height=2.5cm, align=center,
+        font=\large] {
+    Japanese Vision-Language Model (VLM) Fine-Tuning Pipeline\\[0.2cm]
+    \texttt{SigLIP-v2 + MLP Projector + llm-jp-4-8b}
+  };
+\end{tikzpicture}
+
+\vfill
+
+{\large February 2026}
+
+\end{titlepage}
+
+% ---- Table of Contents ----
+\tableofcontents
+\newpage
+
+% =============================================================================
+\section{Abstract}
+% =============================================================================
+
+This report presents a comprehensive Japanese Vision-Language Model (VLM) fine-tuning pipeline developed for the FT-LLM 2026 competition on ``Fine-Tuning Technology and Evaluation of Large Language Models.''
+
+The pipeline adopts a LLaVA-OneVision style architecture combining a SigLIP-v2 vision encoder, a two-layer MLP projector, and the llm-jp-4-8b large language model into a unified VLM. Training is implemented as an end-to-end pipeline spanning PDF scraping, data preparation, VLM pre-training, LLM fine-tuning (SFT+DPO), domain-specific fine-tuning, and evaluation.
+
+Key contributions include:
+\begin{itemize}
+  \item AnyRes-9 image processing for high-resolution document understanding
+  \item Multi-stage training strategy (projector pre-training $\to$ instruction tuning $\to$ SFT/DPO $\to$ domain-specific tuning)
+  \item Financial domain-specific QA dataset utilization
+  \item Mathematical reasoning enhancement via 11 math datasets and knowledge distillation
+  \item Comprehensive evaluation across GSM8K, JDocQA, JP Harness, and EDINET Bench
+\end{itemize}
+
+
+% =============================================================================
+\section{Introduction}
+% =============================================================================
+
+\subsection{Competition Background}
+
+FT-LLM 2026 is a competition aimed at advancing research and development in large language model fine-tuning techniques. Participating teams are required to achieve high performance across Japanese text comprehension, document image understanding, financial domain knowledge, and mathematical reasoning tasks, using designated base models and datasets.
+
+\subsection{Objectives}
+
+The objectives of this project are:
+\begin{enumerate}
+  \item \textbf{Japanese VLM construction}: Building a model capable of extracting information from document images and responding in Japanese
+  \item \textbf{Mathematical reasoning enhancement}: Stepwise capability improvement through knowledge distillation (SFT) and preference learning (DPO)
+  \item \textbf{Financial domain adaptation}: Domain-specific fine-tuning using financial QA datasets
+  \item \textbf{Comprehensive evaluation}: Multi-faceted performance assessment through multiple benchmarks
+\end{enumerate}
+
+\subsection{Pipeline Overview}
+
+The pipeline execution order follows the numerical phase ordering:
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=0.3cm,
+  stage/.style={
+    draw, rounded corners=5pt, minimum width=3.2cm, minimum height=1cm,
+    font=\small\bfseries, align=center, text=white
+  },
+  arrow/.style={-{Stealth[length=6pt]}, thick, color=gray!70}
+]
+  \node[stage, fill=datacolor] (scrape) {Scraping\\PDF Collection};
+  \node[stage, fill=datacolor, right=of scrape] (data) {Data Prepare\\QA Generation};
+  \node[stage, fill=phase1color, right=of data] (p1) {Phase 1\\VLM Pre-training};
+  \node[stage, fill=phase2color, right=of p1] (p2) {Phase 2\\LLM SFT+DPO};
+  \node[stage, fill=phase3color, right=of p2] (p3) {Phase 3\\Domain FT};
+  \node[stage, fill=evalcolor, right=of p3] (eval) {Eval\\Benchmarks};
+
+  \draw[arrow] (scrape) -- (data);
+  \draw[arrow] (data) -- (p1);
+  \draw[arrow] (p1) -- (p2);
+  \draw[arrow] (p2) -- (p3);
+  \draw[arrow] (p3) -- (eval);
+\end{tikzpicture}
+\end{center}
+
+
+% =============================================================================
+\section{Model Architecture}
+% =============================================================================
+
+\subsection{Overall Architecture}
+
+The model adopts a LLaVA-OneVision style architecture consisting of three main components.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  component/.style={
+    draw, rounded corners=6pt, minimum width=4cm, minimum height=1.8cm,
+    font=\small, align=center, thick
+  },
+  arrow/.style={-{Stealth[length=8pt]}, very thick},
+  label/.style={font=\scriptsize\itshape, text=gray!60!black}
+]
+  % Vision Encoder
+  \node[component, fill=frozencolor!30, draw=frozencolor!80] (ve) {
+    \textbf{Vision Encoder}\\[0.1cm]
+    SigLIP-v2-Giant\\
+    \texttt{patch16-384}\\[0.1cm]
+    {\scriptsize hidden\_size = 1536}\\
+    {\scriptsize 576 patches/image}
+  };
+
+  % Projector
+  \node[component, fill=traincolor!15, draw=traincolor!70,
+        right=2cm of ve] (proj) {
+    \textbf{MLP Projector}\\[0.1cm]
+    Linear(1536 $\to$ 4096)\\
+    GELU\\
+    Linear(4096 $\to$ 4096)
+  };
+
+  % LLM
+  \node[component, fill=phase1color!15, draw=phase1color!70,
+        right=2cm of proj] (llm) {
+    \textbf{LLM}\\[0.1cm]
+    llm-jp-4-8b\\[0.1cm]
+    {\scriptsize hidden\_size = 4096}\\
+    {\scriptsize 8B parameters}
+  };
+
+  % Arrows
+  \draw[arrow, color=frozencolor!80] (ve) -- (proj)
+    node[midway, above, label] {576 $\times$ 1536};
+  \draw[arrow, color=traincolor!70] (proj) -- (llm)
+    node[midway, above, label] {576 $\times$ 4096};
+
+  % Input
+  \node[below=0.8cm of ve, font=\small] (input) {
+    \textbf{Input Image}\\384 $\times$ 384
+  };
+  \draw[arrow, color=gray] (input) -- (ve);
+
+  % Output
+  \node[below=0.8cm of llm, font=\small] (output) {
+    \textbf{Text Output}\\Japanese Response
+  };
+  \draw[arrow, color=gray] (llm) -- (output);
+
+  % Training status labels
+  \node[above=0.3cm of ve, font=\scriptsize\bfseries, text=frozencolor] {Frozen};
+  \node[above=0.3cm of proj, font=\scriptsize\bfseries, text=traincolor] {Trainable};
+  \node[above=0.3cm of llm, font=\scriptsize\bfseries, text=phase1color] {Stage-dependent};
+
+\end{tikzpicture}
+\caption{Overall VLM Architecture}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Component Specifications}
+
+\begin{table}[htbp]
+\centering
+\caption{Model Component Specifications}
+\label{tab:model_specs}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Component} & \textbf{Model} & \textbf{Hidden Size} & \textbf{Notes} \\
+\midrule
+Vision Encoder & \texttt{google/siglip2-giant-opt-patch16-384} & 1536 & Always frozen \\
+MLP Projector  & 2-layer MLP (GELU)                           & 1536 $\to$ 4096 & Always trainable \\
+LLM            & \texttt{llm-jp/llm-jp-4-8b}                  & 4096 & Stage 1-1: Frozen \\
+               &                                              &      & Stage 1-2: Trainable \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{AnyRes-9 Image Processing}
+
+To effectively process high-resolution document images, we adopt the AnyRes-9 strategy. The input image is divided into one global crop and up to eight local crops, each processed at $384 \times 384$ pixels.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  crop/.style={draw, minimum width=1.2cm, minimum height=1.2cm, font=\tiny, align=center},
+  arrow/.style={-{Stealth[length=5pt]}, thick}
+]
+  % Original image
+  \node[draw, thick, minimum width=3.6cm, minimum height=3.6cm,
+        fill=blue!5, label=above:{\small\bfseries Input Image}] (orig) {};
+
+  % Global crop
+  \node[crop, fill=phase1color!20, right=2cm of orig, yshift=1.5cm] (global) {
+    Global\\384$\times$384
+  };
+  \node[left=0.1cm of global, font=\tiny\bfseries, text=phase1color] {1};
+
+  % Local crops grid
+  \matrix[matrix of nodes, right=2cm of orig, yshift=-0.8cm,
+          column sep=1pt, row sep=1pt,
+          nodes={crop, fill=phase2color!15, minimum width=0.85cm, minimum height=0.85cm}]
+  (grid) {
+    L1 & L2 & L3 \\
+    L4 & L5 & L6 \\
+    L7 & L8 & {} \\
+  };
+  \node[right=0.2cm of grid, font=\tiny, align=left] {8 Local\\Crops\\384$\times$384\\each};
+
+  % Arrow to encoder
+  \node[draw, rounded corners=4pt, fill=frozencolor!20,
+        right=3.5cm of orig, yshift=0cm,
+        minimum width=2cm, minimum height=1cm,
+        font=\small, align=center] (enc) {SigLIP-v2};
+
+  % Token count
+  \node[right=0.5cm of enc, font=\small, align=left] (tokens) {
+    \textbf{9 $\times$ 576}\\= \textbf{5,184 tokens}
+  };
+
+  \draw[arrow] (orig) -- ++(1.3cm, 0);
+  \draw[arrow] (enc) -- (tokens);
+
+\end{tikzpicture}
+\caption{AnyRes-9 Image Processing: 1 Global + 8 Local Crops}
+\label{fig:anyres}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{AnyRes-9 Parameters}
+\label{tab:anyres}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Crop size & $384 \times 384$ \\
+Global crops & 1 \\
+Local crops & Up to 8 \\
+Patches per crop & 576 \\
+Total tokens & $9 \times 576 = 5{,}184$ \\
+Vision feature dimension & 1536 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+% =============================================================================
+\section{Training Pipeline}
+% =============================================================================
+
+The pipeline consists of six stages as illustrated below.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  phase/.style={
+    draw, rounded corners=8pt, minimum width=11cm, minimum height=1.6cm,
+    font=\small, align=left, thick
+  },
+  arrow/.style={-{Stealth[length=6pt]}, thick, color=gray!60},
+  node distance=0.5cm
+]
+
+  \node[phase, fill=datacolor!10, draw=datacolor!60] (s1) {
+    \textbf{\color{datacolor}1. Scraping} ---
+    Async PDF download from Japanese government sites (CAO, FSA, MOF)
+  };
+
+  \node[phase, fill=datacolor!10, draw=datacolor!60, below=of s1] (s2) {
+    \textbf{\color{datacolor}2. Data Preparation} ---
+    OCR generation, QA pair generation, domain-specific financial QA
+  };
+
+  \node[phase, fill=phase1color!10, draw=phase1color!60, below=of s2] (s3) {
+    \textbf{\color{phase1color}3. Phase 1: VLM Pre-training} ---
+    Stage 1-1: Caption pre-training (projector only)\\
+    \hspace{4.35cm}Stage 1-2: Instruction tuning (projector + LLM)
+  };
+
+  \node[phase, fill=phase3color!10, draw=phase3color!60, below=of s3] (s4) {
+    \textbf{\color{phase2color}4. Phase 2: LLM Fine-tuning} ---
+    SFT: Knowledge distillation (Qwen3-30B teacher)\\
+    \hspace{4.35cm}DPO: Preference learning (3 rejection strategies)
+  };
+
+  \node[phase, fill=phase3color!10, draw=phase3color!60, below=of s4] (s5) {
+    \textbf{\color{phase3color}5. Phase 3: Domain Fine-tuning} ---
+    ConvFinQA, FinQA, TAT-QA, domain-specific QA
+  };
+
+  \node[phase, fill=evalcolor!10, draw=evalcolor!60, below=of s5] (s6) {
+    \textbf{\color{evalcolor}6. Evaluation} ---
+    GSM8K, JDocQA, JP Harness (5 tasks), EDINET Bench (3 tasks)
+  };
+
+  \foreach \i/\j in {s1/s2, s2/s3, s3/s4, s4/s5, s5/s6} {
+    \draw[arrow] (\i) -- (\j);
+  }
+
+\end{tikzpicture}
+\caption{End-to-End Pipeline Flow}
+\label{fig:pipeline}
+\end{figure}
+
+
+% =============================================================================
+\section{Dataset Construction Pipeline}
+% =============================================================================
+
+This pipeline constructs custom QA datasets from Japanese financial documents. The following subsections detail the construction process.
+
+\subsection{PDF Scraping}
+
+PDF documents are asynchronously collected from three Japanese government agencies.
+
+\begin{table}[htbp]
+\centering
+\caption{PDF Scraping Target Agencies}
+\label{tab:scraping_sources}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Agency} & \textbf{Abbreviation} & \textbf{Primary Documents} \\
+\midrule
+Cabinet Office & CAO & Economic and Fiscal White Papers \\
+Financial Services Agency & FSA & Financial Administration Policy \\
+Ministry of Finance & MOF & Government Bond Policy, Fiscal Statistics \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Scraping is performed by a high-concurrency async downloader with per-site rate limiting (30 requests/second), retry mechanisms (up to 5 attempts with exponential backoff), and checkpoint-based resume capability.
+
+\subsection{General QA Generation ($D_e$--$D_r$ Pairs)}
+
+Two-stage QA pairs are generated from each PDF page.
+
+\subsubsection{Extractive QA ($D_e$)}
+
+Using PDF page images as input, 5--10 question-answer pairs are generated based on visible information (text, numbers, dates, figures, tables, layout) on each page.
+
+\begin{itemize}
+  \item \textbf{Model}: \texttt{Qwen/Qwen3-VL-32B-Instruct} (distributed inference)
+  \item \textbf{Temperature}: 0.1 (low temperature for consistency)
+  \item \textbf{Max new tokens}: 8,192
+  \item \textbf{DPI}: 150 (PDF rendering resolution)
+\end{itemize}
+
+\subsubsection{Reasoning QA ($D_r$)}
+
+For each $D_e$ pair, one reasoning question is generated asking ``why/where/how was this answer obtained.'' This ensures the model acquires not only information extraction but also explanation capabilities.
+
+\subsubsection{Output Format}
+
+Per-page JSON files are generated for each PDF:
+
+\begin{lstlisting}[caption={$D_e$--$D_r$ Pair Output Format}, label={lst:de_dr_format}]
+{
+  "page_num": 1,
+  "qa_pairs": [
+    {
+      "de": {"question": "...", "answer": "..."},
+      "dr": {"question": "...", "answer": "..."}
+    }
+  ]
+}
+\end{lstlisting}
+
+\subsection{Domain-Specific Financial QA (with Voting Mechanism)}
+
+High-quality financial domain QA datasets are constructed through a three-step pipeline using \texttt{Qwen/Qwen3-VL-235B-A22B-Thinking}.
+
+\subsubsection{Step 1: Domain Relevance Validation}
+
+Each PDF page is scored on a 1--5 scale for financial/economic relevance.
+
+\begin{table}[htbp]
+\centering
+\caption{Domain Relevance Score Definitions}
+\label{tab:domain_scoring}
+\begin{tabular}{@{}cl@{}}
+\toprule
+\textbf{Score} & \textbf{Definition} \\
+\midrule
+1 & No financial content \\
+2 & Minimal (simple mention of monetary amounts) \\
+3 & Moderate (basic financial tables/summaries) \\
+4 & Strong (income statements, quarterly reports, investment analysis) \\
+5 & Core (complete financial statements, securities reports) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Only pages exceeding the threshold (default $\geq 3$) proceed to the next stage.
+
+\subsubsection{Step 2: Question Generation}
+
+3--5 complex financial questions requiring domain expertise are generated across four difficulty levels.
+
+\begin{table}[htbp]
+\centering
+\caption{Question Types and Difficulty Levels}
+\label{tab:question_types}
+\begin{tabular}{@{}ccl@{}}
+\toprule
+\textbf{Type} & \textbf{Difficulty} & \textbf{Content} \\
+\midrule
+A & Easy & Numeric extraction, $\leq$2 reasoning steps \\
+B & Medium & Rate of change, multi-value comparison \\
+C & Medium-Hard & Financial formulas (ROE, WACC, PER, dividend yield) \\
+D & Hard & Complex multi-step reasoning (8+ steps, 10+ variables) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Step 3: Multi-Iteration Answer Voting}
+
+For each question, 8 answer iterations are generated with temperatures varying from 0.5 to 1.0, and the correct answer is determined via Jaccard similarity-based majority voting.
+
+\begin{enumerate}
+  \item Generate 8 answer candidates at varying temperatures
+  \item Compute pairwise Jaccard similarity matrix across all answers
+  \item For each answer, count the number of other answers exceeding the similarity threshold (default 0.5)
+  \item Select the answer with the most supporting votes as the correct answer
+  \item Collect answers falling below the threshold as incorrect candidates
+\end{enumerate}
+
+This voting mechanism leverages the stochastic variability of model outputs to simultaneously obtain reliable correct answers and diverse incorrect candidates. The incorrect candidates can also be utilized as training data for DPO in Phase 2.
+
+
+% =============================================================================
+\section{Phase 1: VLM Pre-training}
+% =============================================================================
+
+Phase 1 employs a two-stage training strategy to align vision encoder outputs with the LLM embedding space.
+
+\subsection{Stage 1-1: Image Caption Pre-training}
+
+\subsubsection{Objective}
+
+The goal of Stage 1-1 is to align vision tokens with the LLM embedding space. Only the MLP projector is trained, while the vision encoder and LLM remain frozen.
+
+\subsubsection{Datasets}
+
+\begin{table}[htbp]
+\centering
+\caption{Stage 1-1 Datasets}
+\label{tab:stage1_1_data}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Dataset} & \textbf{Samples} & \textbf{Description} \\
+\midrule
+STAIR Captions & $\sim$330,000 & Japanese image captions \\
+LLaVA-CC3M-Pretrain-595K-JA & $\sim$595,000 & Japanese captions (CC3M) \\
+\midrule
+\textbf{Total} & $\sim$\textbf{925,000} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Hyperparameters}
+
+\begin{table}[htbp]
+\centering
+\caption{Stage 1-1 Hyperparameters}
+\label{tab:stage1_1_hparams}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Learning rate & $1 \times 10^{-3}$ \\
+Batch size (per device) & 2 \\
+Gradient accumulation steps & 8 \\
+Effective batch size & $16 \times N_{\text{GPU}}$ \\
+Epochs & 3 \\
+Mixed precision & bf16 \\
+Warmup ratio & 0.03 \\
+Max sequence length & 2048 \\
+Scheduler & Cosine \\
+Weight decay & 0.01 \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Trainable components}} \\
+Vision Encoder & Frozen \\
+MLP Projector & \textbf{Trainable} \\
+LLM & Frozen \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  block/.style={draw, rounded corners=4pt, minimum width=3cm, minimum height=0.8cm,
+                font=\small, align=center},
+  arrow/.style={-{Stealth[length=5pt]}, thick}
+]
+  \node[block, fill=frozencolor!20] (ve1) {Vision Encoder\\{\tiny (Frozen)}};
+  \node[block, fill=traincolor!20, right=1.5cm of ve1] (pr1) {MLP Projector\\{\tiny\bfseries (Training)}};
+  \node[block, fill=frozencolor!20, right=1.5cm of pr1] (llm1) {LLM\\{\tiny (Frozen)}};
+
+  \draw[arrow] (ve1) -- (pr1);
+  \draw[arrow] (pr1) -- (llm1);
+
+  \node[below=0.5cm of pr1, font=\small\itshape, text=gray] {
+    Goal: Align vision tokens with LLM embedding space
+  };
+\end{tikzpicture}
+\caption{Stage 1-1 Training Configuration}
+\label{fig:stage1_1}
+\end{figure}
+
+\subsection{Stage 1-2: Visual Instruction Tuning}
+
+\subsubsection{Objective}
+
+The goal of Stage 1-2 is to enable visual question answering (VQA) and instruction following capabilities. Both the MLP projector and LLM are trained, while only the vision encoder remains frozen.
+
+\subsubsection{Datasets}
+
+\begin{table}[htbp]
+\centering
+\caption{Stage 1-2 Datasets}
+\label{tab:stage1_2_data}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Dataset} & \textbf{Samples} & \textbf{Description} \\
+\midrule
+QA Dataset\footnotemark & --- & PDF document QA pairs \\
+ja-vg-vqa-conversation & $\sim$90,000 & Japanese VQA conversations \\
+JA-VG-VQA-500 & $\sim$1,500 & Japanese VQA (small-scale) \\
+\bottomrule
+\end{tabular}
+\end{table}
+\footnotetext{\url{https://huggingface.co/datasets/Yana/ft-llm-2026-qa-dataset}}
+
+\subsubsection{Hyperparameters}
+
+\begin{table}[htbp]
+\centering
+\caption{Stage 1-2 Hyperparameters}
+\label{tab:stage1_2_hparams}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Learning rate & $2 \times 10^{-5}$ \\
+Batch size (per device) & 2 \\
+Gradient accumulation steps & 8 \\
+Effective batch size & $16 \times N_{\text{GPU}}$ \\
+Epochs & 1 \\
+Mixed precision & bf16 \\
+Warmup ratio & 0.03 \\
+Max sequence length & 2048 \\
+Scheduler & Cosine \\
+Weight decay & 0.01 \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Trainable components}} \\
+Vision Encoder & Frozen \\
+MLP Projector & \textbf{Trainable} \\
+LLM & \textbf{Trainable} (with LoRA) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+% =============================================================================
+\section{Phase 2: LLM Fine-tuning}
+% =============================================================================
+
+Phase 2 is a two-stage fine-tuning process designed to enhance the LLM's mathematical reasoning capabilities. SFT (Supervised Fine-Tuning) establishes foundational reasoning ability, followed by DPO (Direct Preference Optimization) to refine response quality.
+
+\subsection{SFT: Supervised Fine-Tuning}
+
+\subsubsection{Overview}
+
+Mathematical reasoning capabilities are acquired through knowledge distillation from a Qwen3-30B teacher model. An XML tag format is adopted to structure the reasoning process and final answers.
+
+\subsubsection{Data Format}
+
+\begin{lstlisting}[caption={SFT XML Tag Format}, label={lst:sft_format}]
+<Problem>
+  Given that x + 2y = 10 and y = 3, find x.
+</Problem>
+<Thinking>
+  Substituting y = 3 into x + 2y = 10:
+  x + 2(3) = 10
+  x + 6 = 10
+  x = 4
+</Thinking>
+<Answer>
+  4
+</Answer>
+\end{lstlisting}
+
+\subsubsection{Datasets}
+
+\begin{table}[htbp]
+\centering
+\caption{SFT Math Datasets (11 Sources)}
+\label{tab:sft_datasets}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Dataset} & \textbf{Language} & \textbf{Description} \\
+\midrule
+GSM8K & English & Grade school math word problems \\
+MATH & English & High school math competition \\
+Hendrycks MATH & English & Math problem benchmark \\
+SVAMP & English & Arithmetic word problems \\
+AQUA-RAT & English & Algebraic word problems (MCQ) \\
+Math Instruct & English & Math instruction data \\
+MGSM-JA & Japanese & Multilingual GSM (Japanese) \\
+OpenR1 Math & English & Open reasoning data \\
+Orca Math & English & Math reasoning data \\
+Numina Math & English & Math competition data \\
+Open Math Reasoning & English & Open math reasoning \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Training Configuration}
+
+\begin{table}[htbp]
+\centering
+\caption{SFT Hyperparameters}
+\label{tab:sft_hparams}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Learning rate & $2 \times 10^{-4}$ \\
+Global batch size & 64 \\
+Micro batch size & 2 \\
+Epochs & 1 \\
+Max sequence length & 4096 \\
+Quantization & 4-bit (NF4, double quant) \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{LoRA Configuration}} \\
+LoRA rank ($r$) & 32 \\
+LoRA alpha ($\alpha$) & 64 \\
+Target modules & \makecell[l]{q\_proj, k\_proj, v\_proj,\\ o\_proj, gate\_proj,\\ up\_proj, down\_proj} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{DPO: Direct Preference Optimization}
+
+\subsubsection{Overview}
+
+Building upon the SFT model, preference learning is conducted using pairs of preferred and dispreferred responses. Three rejection strategies are employed to generate diverse low-quality responses for training.
+
+\subsubsection{Rejection Strategies}
+
+\begin{table}[htbp]
+\centering
+\caption{DPO Rejection Strategies}
+\label{tab:dpo_rejection}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+\textbf{Strategy} & \textbf{Proportion} & \textbf{Description} \\
+\midrule
+\texttt{omit\_thinking} & 34\% & Omit reasoning, output answer directly \\
+\texttt{tamper\_thinking\_numbers} & 33\% & Tamper with numbers in reasoning chain \\
+\texttt{tamper\_answer} & 33\% & Tamper with the final answer \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Datasets}
+
+The DPO training data combines transformed math datasets with general preference datasets:
+
+\begin{itemize}
+  \item OpenHermes DPO --- General instruction-following preference data
+  \item UltraFeedback --- Large-scale feedback dataset
+  \item Math datasets (same sources as SFT) with rejection sampling
+\end{itemize}
+
+\subsubsection{Training Configuration}
+
+\begin{table}[htbp]
+\centering
+\caption{DPO Hyperparameters}
+\label{tab:dpo_hparams}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Learning rate & $5 \times 10^{-6}$ \\
+$\beta$ (KL penalty) & 0.1 \\
+Global batch size & 32 \\
+Micro batch size & 1 \\
+Epochs & 1 \\
+Max sequence length & 4096 \\
+Max prompt length & 1024 \\
+Quantization & 4-bit (NF4, double quant) \\
+Attention implementation & Flash Attention 2 \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{LoRA Configuration (continued from SFT adapter)}} \\
+LoRA rank ($r$) & 32 \\
+LoRA alpha ($\alpha$) & 64 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{LoRA Technical Details}
+
+This pipeline employs LoRA (Low-Rank Adaptation)~\cite{lora} for efficient LLM fine-tuning. LoRA adds a low-rank decomposed update to the pre-trained weight matrix $\mathbf{W}_0 \in \mathbb{R}^{d \times k}$:
+
+\begin{equation}
+  \mathbf{W} = \mathbf{W}_0 + \frac{\alpha}{r} \mathbf{B}\mathbf{A}
+\end{equation}
+
+where $\mathbf{B} \in \mathbb{R}^{d \times r}$, $\mathbf{A} \in \mathbb{R}^{r \times k}$, and $r \ll \min(d, k)$ is the rank parameter. The scaling coefficient $\alpha$ controls the magnitude of the update, with $\alpha / r$ serving as the effective scaling factor.
+
+\subsubsection{Parameter Semantics}
+
+\begin{itemize}
+  \item \textbf{Rank $r$}: Dimensionality of the low-rank approximation. Higher values increase expressiveness but also the number of trainable parameters. With $r=32$, each target layer gains $d \times 32 + 32 \times k$ additional parameters.
+  \item \textbf{Scaling coefficient $\alpha$}: Controls the impact of LoRA updates. The effective scaling is $\alpha / r$; for example, $\alpha = 64, r = 32$ yields a scaling factor of $2.0$.
+  \item \textbf{Dropout}: Regularization applied to LoRA layers to prevent overfitting and improve generalization.
+  \item \textbf{Target modules}: Layers to which LoRA is applied. In this pipeline, all attention projections (q, k, v, o) and MLP projections (gate, up, down) are targeted.
+\end{itemize}
+
+\subsubsection{QLoRA: Quantized LoRA}
+
+To further improve memory efficiency, the base model is loaded in 4-bit NF4 quantization while LoRA adapters are trained in bf16 precision (QLoRA). Double quantization is applied to quantize the quantization constants themselves, further reducing memory usage.
+
+\subsubsection{LoRA Configuration Across Phases}
+
+\begin{table}[htbp]
+\centering
+\caption{LoRA Configuration Comparison Across Phases}
+\label{tab:lora_comparison}
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+\textbf{Phase} & \textbf{$r$} & \textbf{$\alpha$} & \textbf{$\alpha/r$} & \textbf{Dropout} & \textbf{Notes} \\
+\midrule
+Phase 1 (Stage 1-2) & 16 & 32 & 2.0 & 0.05 & Optional (disabled by default) \\
+Phase 2 SFT & 32 & 64 & 2.0 & 0.05 & All attention + MLP projections \\
+Phase 2 DPO & 32 & 64 & 2.0 & 0.05 & Continued from SFT adapter \\
+Phase 3 Text-only & 16 & 32 & 2.0 & 0.05 & Optional (disabled by default) \\
+Phase 3 Domain QA & 128 & 256 & 2.0 & 0.05 & Optional (disabled by default) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In Phase 2, LoRA is mandatory for both SFT and DPO, applied with $r=32, \alpha=64$ across seven projection layers (\texttt{q\_proj}, \texttt{k\_proj}, \texttt{v\_proj}, \texttt{o\_proj}, \texttt{gate\_proj}, \texttt{up\_proj}, \texttt{down\_proj}). DPO continues training from the SFT-trained adapter as initialization.
+
+In Phase 3, full-parameter fine-tuning is used by default, but LoRA can be optionally enabled for memory-constrained environments. The domain QA script uses a higher rank ($r=128$) to enable greater adaptation of the VLM's document understanding capabilities.
+
+\subsection{Phase 2 Training Flow}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  block/.style={draw, rounded corners=6pt, minimum width=3.5cm, minimum height=1.2cm,
+                font=\small, align=center, thick},
+  data/.style={draw, rounded corners=3pt, minimum width=2.8cm, minimum height=0.8cm,
+               font=\scriptsize, align=center, dashed},
+  arrow/.style={-{Stealth[length=6pt]}, thick},
+  node distance=0.8cm
+]
+  % Teacher
+  \node[block, fill=gray!15] (teacher) {
+    \textbf{Qwen3-30B}\\{\tiny Teacher Model}
+  };
+
+  % Math datasets
+  \node[data, fill=sftcolor!10, below=of teacher] (math) {
+    11 Math Datasets\\{\tiny GSM8K, MATH, SVAMP, ...}
+  };
+
+  % Distillation
+  \node[block, fill=sftcolor!15, draw=sftcolor, right=2.5cm of teacher] (sft) {
+    \textbf{SFT}\\{\tiny Knowledge Distillation}\\{\tiny LoRA (r=32)}
+  };
+
+  % Rejection strategies
+  \node[data, fill=dpocolor!10, right=2.5cm of math] (reject) {
+    3 Rejection Strategies\\{\tiny omit / tamper / tamper}
+  };
+
+  % DPO
+  \node[block, fill=dpocolor!15, draw=dpocolor, right=2.5cm of sft] (dpo) {
+    \textbf{DPO}\\{\tiny Preference Learning}\\{\tiny $\beta = 0.1$}
+  };
+
+  % Output
+  \node[block, fill=phase3color!15, draw=phase3color, right=2.5cm of dpo] (output) {
+    \textbf{Phase 2}\\{\tiny Final Model}
+  };
+
+  \draw[arrow] (teacher) -- (sft) node[midway, above, font=\tiny] {Distill};
+  \draw[arrow] (math) -- (sft);
+  \draw[arrow] (sft) -- (dpo) node[midway, above, font=\tiny] {SFT Adapter};
+  \draw[arrow] (reject) -- (dpo);
+  \draw[arrow] (dpo) -- (output);
+
+\end{tikzpicture}
+\caption{Phase 2 Training Flow: SFT $\to$ DPO}
+\label{fig:phase2_flow}
+\end{figure}
+
+
+% =============================================================================
+\section{Phase 3: Domain Fine-tuning}
+% =============================================================================
+
+Phase 3 enhances the model's financial document comprehension through fine-tuning on domain-specific QA datasets.
+
+\subsection{Datasets}
+
+\begin{table}[htbp]
+\centering
+\caption{Phase 3 Domain Datasets}
+\label{tab:phase3_data}
+\begin{tabular}{@{}lrll@{}}
+\toprule
+\textbf{Dataset} & \textbf{Samples} & \textbf{Format} & \textbf{Description} \\
+\midrule
+ConvFinQA & $\sim$11,100 & Multi-turn & Conversational financial QA ($\sim$3,600 conversations) \\
+FinQA & $\sim$6,200 & Single-turn & Financial numerical reasoning \\
+TAT-QA & $\sim$16,500 & Hybrid & Tabular + textual QA \\
+Domain-specific QA\footnotemark & --- & Image-based & PDF page image QA \\
+\bottomrule
+\end{tabular}
+\end{table}
+\footnotetext{\url{https://huggingface.co/datasets/Yana/ft-llm-2026-domain-specific-qa}}
+
+\subsection{Dataset Details}
+
+\subsubsection{ConvFinQA}
+
+A multi-turn conversational QA dataset for financial documents. Each sample contains tables and text from financial reports, with multiple sequential questions.
+
+\subsubsection{FinQA}
+
+A dataset requiring numerical reasoning from financial reports. The model must derive computational formulas from tabular data to produce numerical answers.
+
+\subsubsection{TAT-QA}
+
+A hybrid QA dataset that requires information extraction from both tabular and textual content. Answer types include span extraction, numerical calculation, and counting.
+
+\subsubsection{Domain-Specific QA}
+
+A dataset combining PDF page images scraped from Japanese government websites with QA pairs. Images are used as direct input to enhance the VLM's document understanding capabilities.
+
+\subsection{Hyperparameters}
+
+\begin{table}[htbp]
+\centering
+\caption{Phase 3 Hyperparameters}
+\label{tab:phase3_hparams}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Learning rate & $2 \times 10^{-5}$ \\
+Batch size (per device) & 2 \\
+Gradient accumulation steps & 8 \\
+Effective batch size & $16 \times N_{\text{GPU}}$ \\
+Epochs & 3 \\
+Mixed precision & bf16 \\
+Warmup ratio & 0.03 \\
+Weight decay & 0.01 \\
+Max sequence length & 2048 \\
+Scheduler & Cosine \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Training mode (default: full-parameter)}} \\
+Training mode & Full Fine-tuning \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{LoRA Configuration (optional)}} \\
+Text-only: rank / alpha & 16 / 32 \\
+Domain QA: rank / alpha & 128 / 256 \\
+Dropout & 0.05 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Phase 3 defaults to full-parameter fine-tuning. LoRA can be optionally enabled via the \texttt{--use\_lora} flag for memory-constrained environments. The domain QA script uses a higher rank ($r=128$) than the text-only scripts ($r=16$) to enable greater adaptation of the VLM's image understanding capabilities.
+
+
+% =============================================================================
+\section{Evaluation}
+% =============================================================================
+
+The pipeline is evaluated across four benchmarks covering mathematical reasoning, document QA, financial knowledge, and financial classification.
+
+\subsection{Benchmark Overview}
+
+\begin{table}[htbp]
+\centering
+\caption{Evaluation Benchmark Overview}
+\label{tab:benchmarks}
+\begin{tabular}{@{}lllrl@{}}
+\toprule
+\textbf{Benchmark} & \textbf{Task} & \textbf{Language} & \textbf{Samples} & \textbf{Metric} \\
+\midrule
+GSM8K & Math Reasoning & English & 1,319 & Exact Match \\
+JDocQA & Document QA & Japanese & $\sim$1,000 & F1 + EM \\
+JP Harness & Financial MCQ & Japanese & $\sim$2,600 & Accuracy \\
+EDINET Bench & Financial Classification & Japanese & $\sim$3,300 & Accuracy / F1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{GSM8K}
+
+GSM8K (Grade School Math 8K) is a benchmark of grade-school-level math word problems that evaluates mathematical reasoning capability using 8-shot Chain-of-Thought (CoT) prompting.
+
+\begin{table}[htbp]
+\centering
+\caption{GSM8K Evaluation Configuration}
+\label{tab:gsm8k}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Setting} & \textbf{Value} \\
+\midrule
+Test samples & 1,319 \\
+Few-shot count & 8 \\
+Prompting & Chain-of-Thought \\
+Metric & Exact Match Accuracy \\
+\midrule
+\textbf{Result} & \textit{Will be added soon} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{JDocQA}
+
+JDocQA is a Japanese document question answering benchmark that evaluates information extraction capability from document images.
+
+\begin{table}[htbp]
+\centering
+\caption{JDocQA Evaluation Configuration}
+\label{tab:jdocqa}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Setting} & \textbf{Value} \\
+\midrule
+Test samples & $\sim$1,000 \\
+Metrics & F1 Score + Exact Match \\
+\midrule
+\textbf{F1 Score} & \textit{Will be added soon} \\
+\textbf{Exact Match} & \textit{Will be added soon} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{JP Harness (Financial MCQ)}
+
+JP Harness consists of five multiple-choice question tasks covering Japanese financial domain knowledge.
+
+\begin{table}[htbp]
+\centering
+\caption{JP Harness Task Details}
+\label{tab:jp_harness}
+\begin{tabular}{@{}llrl@{}}
+\toprule
+\textbf{Task} & \textbf{Domain} & \textbf{Samples} & \textbf{Result} \\
+\midrule
+chabsa & Financial Sentiment & $\sim$800 & \textit{Will be added soon} \\
+cma\_basics & Securities Analyst & $\sim$500 & \textit{Will be added soon} \\
+cpa\_audit & CPA Audit & $\sim$600 & \textit{Will be added soon} \\
+fp2 & Financial Planner & $\sim$400 & \textit{Will be added soon} \\
+security\_sales\_1 & Securities Sales & $\sim$300 & \textit{Will be added soon} \\
+\midrule
+\textbf{Average} & & $\sim$\textbf{2,600} & \textit{Will be added soon} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{EDINET Bench}
+
+EDINET Bench comprises financial classification tasks based on securities reports.
+
+\begin{table}[htbp]
+\centering
+\caption{EDINET Bench Task Details}
+\label{tab:edinet_bench}
+\begin{tabular}{@{}llrll@{}}
+\toprule
+\textbf{Task} & \textbf{Type} & \textbf{Samples} & \textbf{Classes} & \textbf{Result} \\
+\midrule
+fraud\_detection & Binary & $\sim$1,000 & 2 & \textit{Will be added soon} \\
+earnings\_forecast & Binary & $\sim$1,500 & 2 & \textit{Will be added soon} \\
+industry\_prediction & Multi-class & $\sim$800 & 16 & \textit{Will be added soon} \\
+\midrule
+\textbf{Average} & & $\sim$\textbf{3,300} & & \textit{Will be added soon} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Overall Results}
+
+\begin{table}[htbp]
+\centering
+\caption{Overall Evaluation Results}
+\label{tab:overall_results}
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Benchmark} & \textbf{Metric} & \textbf{Score} \\
+\midrule
+GSM8K & Exact Match Accuracy & \textit{Will be added soon} \\
+JDocQA & F1 Score & \textit{Will be added soon} \\
+JP Harness (avg) & Accuracy & \textit{Will be added soon} \\
+EDINET Bench (avg) & Accuracy / F1 & \textit{Will be added soon} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+% =============================================================================
+\section{Conclusion}
+% =============================================================================
+
+This report has presented the design and implementation of a Japanese VLM fine-tuning pipeline for the FT-LLM 2026 competition.
+
+The main contributions of this pipeline are:
+
+\begin{enumerate}
+  \item \textbf{Multi-stage training strategy}: Stepwise learning from projector pre-training to domain-specific fine-tuning enables efficient vision-language alignment
+  \item \textbf{Knowledge distillation + preference learning}: The combination of SFT from a Qwen3-30B teacher model and DPO effectively enhances mathematical reasoning capabilities
+  \item \textbf{Financial domain adaptation}: Comprehensive financial document understanding through ConvFinQA, FinQA, TAT-QA, and domain-specific QA datasets
+  \item \textbf{End-to-end pipeline}: A consistent pipeline from data collection through evaluation
+\end{enumerate}
+
+Future work includes quantitative analysis of benchmark results, hyperparameter optimization, and further performance improvement through additional data augmentation.
+
+
+% =============================================================================
+\section{References}
+% =============================================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{llava}
+Liu, H., Li, C., Wu, Q., \& Lee, Y.~J. (2024).
+Visual Instruction Tuning.
+\textit{NeurIPS 2023}.
+
+\bibitem{llava15}
+Liu, H., Li, C., Li, Y., \& Lee, Y.~J. (2024).
+Improved Baselines with Visual Instruction Tuning.
+\textit{CVPR 2024}.
+
+\bibitem{llava-onevision}
+Li, B., Zhang, Y., Guo, D., Zhang, R., Li, F., Zhang, H., Zhang, K., Li, Y., Liu, Z., \& Li, C. (2024).
+LLaVA-OneVision: Easy Visual Task Transfer.
+\textit{arXiv:2408.03326}.
+
+\bibitem{siglip2}
+Tschannen, M., et al. (2025).
+SigLIP 2: Multilingual Vision-Language Encoders with Improved Semantic Understanding, Localization, and Dense Features.
+\textit{arXiv:2502.14786}.
+
+\bibitem{llmjp}
+LLM-jp. (2024).
+llm-jp-4-8b.
+\url{https://huggingface.co/llm-jp/llm-jp-4-8b}.
+
+\bibitem{dpo}
+Rafailov, R., Sharma, A., Mitchell, E., Ermon, S., Manning, C.~D., \& Finn, C. (2023).
+Direct Preference Optimization: Your Language Model is Secretly a Reward Model.
+\textit{NeurIPS 2023}.
+
+\bibitem{lora}
+Hu, E.~J., Shen, Y., Wallis, P., Allen-Zhu, Z., Li, Y., Wang, S., Wang, L., \& Chen, W. (2022).
+LoRA: Low-Rank Adaptation of Large Language Models.
+\textit{ICLR 2022}.
+
+\bibitem{gsm8k}
+Cobbe, K., et al. (2021).
+Training Verifiers to Solve Math Word Problems.
+\textit{arXiv:2110.14168}.
+
+\bibitem{tatqa}
+Zhu, F., et al. (2021).
+TAT-QA: A Question Answering Benchmark on a Hybrid of Tabular and Textual Content in Finance.
+\textit{ACL 2021}.
+
+\bibitem{convfinqa}
+Chen, Z., et al. (2022).
+ConvFinQA: Exploring the Chain of Numerical Reasoning in Conversational Finance Question Answering.
+\textit{EMNLP 2022}.
+
+\bibitem{finqa}
+Chen, Z., et al. (2021).
+FinQA: A Dataset of Numerical Reasoning over Financial Data.
+\textit{EMNLP 2021}.
+
+\end{thebibliography}
+
+
+\end{document}

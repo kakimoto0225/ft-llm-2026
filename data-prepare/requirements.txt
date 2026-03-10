@@ -1,0 +1,47 @@
+# Data Preparation Pipeline Dependencies (Unified)
+#
+# Merged from:
+#   - data-prepare/ocr/requirements.txt
+#   - data-prepare/qa/requirements.txt
+#   - data-prepare/domain-specific-qa/requirements.txt
+#
+# Covers OCR generation, QA pair generation, and domain-specific QA.
+# Uses HuggingFace Transformers for inference (NO vLLM).
+# Supports Qwen2-VL and Qwen3-VL models.
+#
+# Installation:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+#   pip install -r requirements.txt
+
+# PyTorch and TorchVision (required for Qwen3-VL image processing)
+# Install separately with CUDA version:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+torch
+torchvision
+
+# HuggingFace Transformers (main inference framework)
+# Qwen3-VL requires transformers >= 4.48.0
+transformers>=4.48.0
+
+# Accelerate for multi-GPU support via device_map="auto"
+accelerate>=0.25.0
+
+# PDF processing
+# PyMuPDF (preferred): Memory-efficient streaming rendering
+PyMuPDF>=1.24.0
+
+# pdf2image (fallback): Used if PyMuPDF is not available
+# Requires poppler-utils: apt-get install poppler-utils
+pdf2image>=1.16.0
+
+# Image processing
+Pillow>=10.0.0
+
+# Progress bars
+tqdm>=4.65.0
+
+# Optional: BitsAndBytes for 4-bit/8-bit quantization (for low VRAM GPUs)
+bitsandbytes
+
+# Optional: Flash Attention 2 for faster inference
+# pip install flash-attn --no-build-isolation

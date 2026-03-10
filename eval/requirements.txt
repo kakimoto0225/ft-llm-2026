@@ -1,0 +1,12 @@
+# Evaluation dependencies
+torch
+transformers>=4.40.0
+datasets>=2.19.0
+tqdm
+peft>=0.10.0
+accelerate>=0.30.0
+huggingface_hub>=0.23.0
+scikit-learn
+pandas
+openpyxl
+numpy

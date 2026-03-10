@@ -1,0 +1,24 @@
+# User-specific
+experiments/
+legacy_code/
+logs/
+output/
+dataset/
+__pycache__/
+
+# Model Weights (keep structure, exclude large files)
+model/**/*.safetensors
+model/**/*.bin
+model/**/*.pth
+model/**/*.msgpack
+model/**/*.h5
+model/**/*.ot
+
+# Include python files in model if any (allowlist)
+!model/**/*.py
+
+# System
+.vscode/
+.DS_Store
+*.log
+*.out

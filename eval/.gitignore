@@ -1,0 +1,15 @@
+# Ignore logs and temporary outputs
+**/logs/*.err
+**/logs/*.out
+**/logs/*.log
+**/outputs/
+**/eval_results/
+**/__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+
+# Downloaded datasets (large)
+JDocQA/dataset/pdf_files/*.pdf
+JDocQA/dataset/pdf_files.zip
+summary.json

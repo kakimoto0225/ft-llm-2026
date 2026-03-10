@@ -1,0 +1,27 @@
+# VLM Pre-training (Phase 1) Dependencies
+#
+# Stage 1-1: Caption + OCR pre-training (projector only)
+# Stage 1-2: Instruction tuning (projector + LLM)
+#
+# Installation:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+#   pip install -r requirements.txt
+
+# PyTorch (install separately with CUDA version)
+torch>=2.0.0
+
+# HuggingFace ecosystem
+transformers>=4.40.0
+datasets>=2.19.0
+
+# Image processing
+Pillow>=10.0.0
+
+# Visualization (training curves)
+matplotlib>=3.8.0
+
+# Progress bars
+tqdm>=4.66.0
+
+# Parameter-efficient fine-tuning (LoRA)
+peft>=0.10.0

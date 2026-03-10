@@ -1,0 +1,81 @@
+# ============================
+# FT-LLM 2026: COMPASS
+# ============================
+
+# === Python ===
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# === Virtual environments ===
+venv/
+.venv/
+env/
+
+# === IDE / Editor ===
+.vscode/
+.idea/
+*.swp
+*.swo
+.claude
+
+# === OS ===
+.DS_Store
+Thumbs.db
+nul
+
+# === Logs & temp ===
+logs/
+*.log
+
+# === Large / generated data ===
+*.pdf
+*.PDF
+*.csv
+*.xlsx
+*.pkl
+*.pt
+*.bin
+*.safetensors
+scraped_data/
+outputs/
+eval_results/
+datasets/
+
+# === Download state ===
+.download_state.json
+
+# === Data directories ===
+manifests/
+data/
+
+# === Images (tracked assets should be committed explicitly) ===
+*.png
+*.jpg
+*.jpeg
+
+# === Misc ===
+*.json
+!package.json
+!tsconfig.json
+
+# === Archived generated content ===
+_archived/**/__pycache__/
+_archived/**/*.pyc
+*.PDF
+*.pdf
+
+# Unignore evaluation datasets (JP_Harness bundled data)
+!eval/JP_Harness/jlm_fin_eval/datasets/**/*.json
+!eval/JP_Harness/jlm_fin_eval/datasets/**/*.xlsx
+
+# Unignore EDINET-Bench datasets
+!eval/EDINET_Bench/dataset/*.json
+
+_archived/
+
+v4-8b-decay2m-ipt_v3.1-instruct4
